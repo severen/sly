@@ -7,7 +7,6 @@ import Control.Applicative (optional, (<**>))
 import Control.Monad (unless)
 import Control.Monad.Trans.Class (lift)
 import Data.List (isPrefixOf, stripPrefix)
-import Data.String.Interpolate (i)
 import Data.Text qualified as T
 import Data.Version (showVersion)
 import Effectful (Eff, IOE, MonadIO, liftIO, runEff, (:>))
@@ -93,8 +92,12 @@ repl = do
 
   stdGen <- liftIO initStdGen
   let (n, _) = uniformR (0, length adjectives - 1) stdGen
-  outputStrLn
-    [i|Welcome to #{versionString}, the #{adjectives !! n} λ-calculus interpreter!|]
+  outputStrLn $
+    "Welcome to "
+      <> versionString
+      <> ", the "
+      <> adjectives !! n
+      <> " λ-calculus interpreter!"
   outputStrLn "Type :quit or press C-d to exit."
 
   evalState mempty $ runInputT defaultSettings loop
