@@ -23,8 +23,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # haskell-actions/run-ormolu downloads Ormolu from mrkkrp/ormolu,
+      # which no longer exists now that Ormolu has moved to tweag/ormolu,
+      # so fetch the pinned release ourselves.
       - name: Check formatting of Haskell source code with Ormolu
-        uses: haskell-actions/run-ormolu@v19
+        env:
+          ORMOLU_VERSION: "0.9.0.0"
+        run: |
+          archive=ormolu-x86_64-linux.zip
+          base=https://github.com/tweag/ormolu/releases/download
+          curl --silent --show-error --fail --location \
+            --output "$RUNNER_TEMP/$archive" "$base/$ORMOLU_VERSION/$archive"
+          unzip -q "$RUNNER_TEMP/$archive" -d "$RUNNER_TEMP/ormolu"
+          "$RUNNER_TEMP/ormolu/ormolu" --color always --check-idempotence \
+            --mode check $(git ls-files '*.hs')
 
   lint:
     name: Lint

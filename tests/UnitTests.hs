@@ -30,9 +30,9 @@ unitTests = testSpec "Unit Tests" do
 
     it "2 == \\s z -> s (s z)" do
       let two =
-            Abs "s" $
-              Abs "z" $
-                App (Var "s") (App (Var "s") (Var "z"))
+            Abs "s"
+              $ Abs "z"
+              $ App (Var "s") (App (Var "s") (Var "z"))
       toChurchNat 2 `shouldBe` two
       fromChurchNat two `shouldBe` Just 2
 

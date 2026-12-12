@@ -74,9 +74,9 @@ astShow = T.unpack . go
 -- | Convert a nonnegative integer into a Church numeral term.
 toChurchNat :: Int -> Term
 toChurchNat n =
-  Abs "s" $
-    Abs "z" $
-      iterate (App (Var "s")) (Var "z") !! n
+  Abs "s"
+    $ Abs "z"
+    $ iterate (App (Var "s")) (Var "z") !! n
 
 -- | Convert a term into a nonnegative integer if it has the shape of a Church
 --   numeral.
