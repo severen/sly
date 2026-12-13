@@ -7,6 +7,7 @@ on:
     branches: [master]
   pull_request:
     branches: [master]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -15,52 +16,58 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  ORMOLU_VERSION: "0.9.0.0"
+  HLINT_VERSION: "3.10"
+
 jobs:
-  check-formatting:
-    name: Check formatting
-    runs-on: ubuntu-latest
+  quality:
+    name: Check formatting and lint
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
 
     steps:
       - uses: actions/checkout@v7
 
-      # haskell-actions/run-ormolu downloads Ormolu from mrkkrp/ormolu,
-      # which no longer exists now that Ormolu has moved to tweag/ormolu,
-      # so fetch the pinned release ourselves.
-      - name: Check formatting of Haskell source code with Ormolu
-        env:
-          ORMOLU_VERSION: "0.9.0.0"
+      # Neither tool comes from an action: haskell-actions/run-ormolu is
+      # archived and downloads from mrkkrp/ormolu, which no longer exists now
+      # that Ormolu has moved to tweag/ormolu. GHCup is no help either: it
+      # lists these tools for unknown Linux only, so on Ubuntu it cannot find
+      # a bindist (GHCup-07140) even after upgrading GHCup itself.
+      - name: Install Ormolu and HLint
         run: |
-          archive=ormolu-x86_64-linux.zip
-          base=https://github.com/tweag/ormolu/releases/download
+          tools="$RUNNER_TEMP/tools"
+          mkdir -p "$tools"
+
+          url=https://github.com/tweag/ormolu/releases/download
           curl --silent --show-error --fail --location \
-            --output "$RUNNER_TEMP/$archive" "$base/$ORMOLU_VERSION/$archive"
-          unzip -q "$RUNNER_TEMP/$archive" -d "$RUNNER_TEMP/ormolu"
-          "$RUNNER_TEMP/ormolu/ormolu" --color always --check-idempotence \
-            --mode check $(git ls-files '*.hs')
+            --output "$RUNNER_TEMP/ormolu.zip" \
+            "$url/$ORMOLU_VERSION/ormolu-x86_64-linux.zip"
+          unzip -q "$RUNNER_TEMP/ormolu.zip" -d "$tools/ormolu"
 
-  lint:
-    name: Lint
-    runs-on: ubuntu-latest
-    needs: check-formatting
+          url=https://github.com/ndmitchell/hlint/releases/download
+          curl --silent --show-error --fail --location \
+            --output "$RUNNER_TEMP/hlint.tar.gz" \
+            "$url/v$HLINT_VERSION/hlint-$HLINT_VERSION-x86_64-linux.tar.gz"
+          tar xzf "$RUNNER_TEMP/hlint.tar.gz" -C "$tools"
 
-    steps:
-      - uses: actions/checkout@v7
+          echo "$tools/ormolu" >> "$GITHUB_PATH"
+          echo "$tools/hlint-$HLINT_VERSION" >> "$GITHUB_PATH"
 
-      - name: Set up HLint
-        uses: haskell-actions/hlint-setup@v2
-        with:
-          version: "3.8"
+      - name: Check formatting of Haskell source code with Ormolu
+        run: |
+          ormolu --color always --check-idempotence --mode check \
+            $(git ls-files '*.hs')
 
+      # HLint exits non-zero on any hint, so ignore the suggestion-severity
+      # ones to match the previous "fail on warning" behaviour.
       - name: Lint Haskell source code with HLint
-        uses: haskell-actions/hlint-run@v2
-        with:
-          path: '["app/", "src/", "tests/"]'
-          fail-on: warning
+        run: hlint --ignore-suggestions $(git ls-files '*.hs')
 
   build:
     name: Build and test with GHC ${{ matrix.ghc-version }}
-    runs-on: ubuntu-latest
-    needs: check-formatting
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -77,7 +84,7 @@ jobs:
 
       - name: Configure the build
         run: |
-          cabal configure --enable-tests --enable-benchmarks --disable-documentation
+          cabal configure --enable-tests --disable-documentation
           cabal build --dry-run
 
       - name: Restore cached dependencies
@@ -111,5 +118,5 @@ jobs:
       - name: Run tests
         run: cabal test all
 
-      - name: Check Cabal file
+      - name: Check the Cabal file
         run: cabal check
